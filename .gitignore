@@ -1,0 +1,21 @@
+# ── Personal data: never commit ─────────────────────────────
+# Check-in history (timestamps + GPS of every drink)
+history*.json
+*.json
+# Generated pages embed the same GPS data
+/flashback_[0-9]*.html
+/place_*.html
+!/place_template.html
+# Old renders
+*.mp4
+*.png
+*.zip
+animation_frames/
+
+# ── Tooling ────────────────────────────────────────────────
+__pycache__/
+*.pyc
+.venv/
+venv/
+.claude/settings.local.json
+.DS_Store

@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flashback __YEAR__</title>
+<!--__LEAFLET__-->
+<style>
+/*__COMMON_CSS__*/
+</style>
+</head>
+<body>
+<div id="tip"></div>
+<main>
+  <section class="hero">
+    <div class="kicker">Flashback</div>
+    <h1>Your __YEAR__ in drinks</h1>
+    <div class="hero-figure" id="hero-total"></div>
+    <div class="hero-sub" id="hero-sub"></div>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section>
+    <h2>Highlights</h2>
+    <p class="lede">The moments that stood out.</p>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section>
+    <h2>On the road</h2>
+    <p class="lede" id="travel-lede"></p>
+    <div class="travel">
+      <div class="map-wrap">
+        <div id="map"></div>
+        <div class="map-ctrl">
+          <button class="primary" id="replay">▶ Replay the year</button>
+          <button id="showall">Show all</button>
+          <span class="replay-date" id="replay-date"></span>
+        </div>
+      </div>
+      <div class="trips" id="trips"></div>
+    </div>
+    <h3 style="margin-top:24px">Countries</h3>
+    <div class="chips" id="countries"></div>
+    <div class="grid2" style="margin-top:20px">
+      <div class="panel"><h3>Top cities</h3><div id="cities"></div></div>
+      <div class="panel"><h3>Drink mix</h3><div id="mix"></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>When you drank</h2>
+    <p class="lede">Every drinking day of the year, and how the drinks spread over months, weekdays and hours.</p>
+    <div class="panel">
+      <h3>Calendar</h3>
+      <div class="cal-wrap" id="calendar"></div>
+      <div class="legend-scale" id="cal-legend"></div>
+    </div>
+    <div class="grid2" style="margin-top:14px">
+      <div class="panel"><h3>Drinks per month</h3><div id="months"></div></div>
+      <div class="panel"><h3>Drinks per weekday</h3><div class="note">Drinking day, so Friday night after midnight is still Friday.</div><div id="weekdays"></div></div>
+    </div>
+    <div class="panel" style="margin-top:14px">
+      <h3>Time of day</h3>
+      <div class="note">Local time where the drink was logged.</div>
+      <div id="hours"></div>
+      <details><summary>Show the numbers as a table</summary><div id="tables"></div></details>
+    </div>
+  </section>
+
+  <footer id="footer"></footer>
+</main>
+
+<script>
+const DATA = /*__DATA__*/null;
+const S = DATA.s, PREV = DATA.prev, PTS = DATA.pts, ICONS = DATA.icons, NAMES = DATA.names;
+
+/*__COMMON_JS__*/
+
+/* ── hero ────────────────────────────────────────────────── */
+$("hero-total").textContent = nf.format(S.total);
+$("hero-sub").textContent = `drinks logged on ${S.drink_days} different days in ${S.countries_n} ${S.countries_n === 1 ? "country" : "countries"}.`;
+function delta(key, unit) {
+  if (!PREV || PREV[key] == null) return "";
+  const d = +(S[key] - PREV[key]).toFixed(2);
+  if (d === 0) return `<div class="delta">same as ${S.year - 1}</div>`;
+  return `<div class="delta"><span class="${d > 0 ? "up" : "down"}">${d > 0 ? "+" : ""}${nf.format(d)}${unit||""}</span> vs ${S.year - 1}</div>`;
+}
+const tiles = [
+  ["Drinks", nf.format(S.total), delta("total")],
+  ["Drinking days", `${S.drink_days}<small class="muted" style="font-size:15px"> / ${new Date(S.year,1,29).getDate() === 29 ? 366 : 365}</small>`, delta("drink_days")],
+  ["Drinks per drinking day", S.per_drink_day.toFixed(1), delta("per_drink_day")],
+  ["Countries", S.countries_n, delta("countries_n")],
+  ["Cities", S.cities_n, delta("cities_n")],
+  ["Distance between check-ins", `${S.km >= 10000 ? (S.km/1000).toFixed(1) + "k" : nf.format(S.km)} km`, `<div class="delta">as the crow flies</div>`],
+];
+$("tiles").innerHTML = tiles.map(([l, v, d]) => `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div>${d}</div>`).join("");
+
+/* ── highlights ──────────────────────────────────────────── */
+const cards = [];
+const topDay = S.top_days[0];
+cards.push(`<div class="card big">
+  <div class="eyebrow">Biggest day</div>
+  <div class="figure">${topDay.count} <small>drinks on ${fmtDay(topDay.date)}</small></div>
+  <div class="desc">${topDay.city ? "In " + esc(topDay.city) + ", " : ""}from ${topDay.from} to ${topDay.to}.</div>
+  <div class="glass-row">${topDay.glasses.map(g => `<img src="${icon(g)}" alt="${esc(dname(g))}" title="${esc(dname(g))}">`).join("")}</div>
+  <ul class="runners">${S.top_days.slice(1).map((d, i) => `<li><span>#${i+2} · ${fmtDay(d.date)}${d.city ? " · " + esc(d.city) : ""}</span><b>${d.count}</b></li>`).join("")}</ul>
+</div>`);
+const fav = S.glasses[0];
+cards.push(`<div class="card">
+  <img class="bg-icon" src="${icon(fav[0])}" alt="">
+  <div class="eyebrow">Favourite drink</div>
+  <div class="figure">${esc(dname(fav[0]))}</div>
+  <div class="desc">${fav[1]} of ${S.total} drinks (${Math.round(100*fav[1]/S.total)} %).${S.new_glasses.length ? `<br>First time this year: ${S.new_glasses.map(g => esc(dname(g))).join(", ")}.` : ""}</div>
+</div>`);
+cards.push(`<div class="card">
+  <div class="eyebrow">Longest streak</div>
+  <div class="figure">${S.streak.n} <small>days in a row</small></div>
+  <div class="desc">${range(S.streak.start, S.streak.end)}</div>
+</div>`);
+if (S.gap.n > 0) cards.push(`<div class="card">
+  <div class="eyebrow">Longest break</div>
+  <div class="figure">${S.gap.n} <small>days dry</small></div>
+  <div class="desc">${range(S.gap.start, S.gap.end)}</div>
+</div>`);
+const bm = S.months.indexOf(Math.max(...S.months));
+cards.push(`<div class="card">
+  <div class="eyebrow">Busiest month</div>
+  <div class="figure">${pd(`${S.year}-${String(bm+1).padStart(2,"0")}-01`).toLocaleDateString("en-GB", {month:"long", timeZone:"UTC"})}</div>
+  <div class="desc">${S.months[bm]} drinks, ${(S.months[bm] / new Date(S.year, bm+1, 0).getDate()).toFixed(1)} per day on average.</div>
+</div>`);
+const bw = S.weekdays.indexOf(Math.max(...S.weekdays));
+const bh = S.hours.indexOf(Math.max(...S.hours));
+const hourLabel = i => String((i + DATA.dayStart) % 24).padStart(2, "0") + ":00";
+cards.push(`<div class="card">
+  <div class="eyebrow">Your rhythm</div>
+  <div class="figure">${["Mondays","Tuesdays","Wednesdays","Thursdays","Fridays","Saturdays","Sundays"][bw]}</div>
+  <div class="desc">${Math.round(100*S.weekdays[bw]/S.total)} % of all drinks. Peak hour: ${hourLabel(bh)}–${hourLabel(bh+1)}.</div>
+</div>`);
+cards.push(`<div class="card">
+  <div class="eyebrow">Early bird and night owl</div>
+  <div class="figure">${S.earliest.time} <small>/ ${S.latest.time}</small></div>
+  <div class="desc">Earliest: ${esc(dname(S.earliest.glass))} on ${fmtDay(S.earliest.date)}${S.earliest.city ? " in " + esc(S.earliest.city) : ""}.<br>
+  Latest: ${esc(dname(S.latest.glass))} on the night of ${fmtDay(S.latest.date)}${S.latest.city ? " in " + esc(S.latest.city) : ""}.</div>
+</div>`);
+if (S.local) cards.push(`<div class="card">
+  <div class="eyebrow">Your local</div>
+  <div class="figure" style="font-size:28px">${esc(S.local.venue)}</div>
+  <div class="desc">${S.local.city ? esc(S.local.city) + " · " : ""}${plural(S.local.n, "drink")} here.</div>
+</div>`);
+if (S.farthest) cards.push(`<div class="card">
+  <div class="eyebrow">Farthest from home</div>
+  <div class="figure">${nf.format(S.farthest.km)} <small>km</small></div>
+  <div class="desc">${esc(S.farthest.city || "")}${S.farthest.country ? ", " + esc(S.farthest.country) : ""}</div>
+</div>`);
+cards.push(`<div class="card">
+  <div class="eyebrow">First and last of the year</div>
+  <div class="glass-row" style="margin-top:6px"><img src="${icon(S.first.glass)}" alt=""><span style="align-self:center;margin:0 10px">→</span><img src="${icon(S.last.glass)}" alt=""></div>
+  <div class="desc" style="margin-top:8px">First: ${fmtDay(S.first.date)}, ${S.first.date.slice(11)}${S.first.city ? ", " + esc(S.first.city) : ""}<br>
+  Last: ${fmtDay(S.last.date)}, ${S.last.date.slice(11)}${S.last.city ? ", " + esc(S.last.city) : ""}</div>
+</div>`);
+$("cards").innerHTML = cards.join("");
+
+/* ── travel ──────────────────────────────────────────────── */
+const homes = S.home.map(h => h.city).join(" and ");
+$("travel-lede").innerHTML = `Home base: <b>${esc(homes || "unknown")}</b>. ${plural(S.trips.length, "trip")} away from home, with drinks on ${plural(S.away_days, "day")} on the road, ${S.new_cities_n} cities for the first time.` +
+  (S.no_gps ? ` <span class="muted small">${S.no_gps} check-ins had no location and are not on the map.</span>` : "");
+
+$("trips").innerHTML = `<div class="head"><h3 style="margin:0">Trips</h3><div class="muted small">More than ${DATA.awayKm} km from home. ${window.L ? "Click one to replay it." : ""}</div></div>` +
+  (S.trips.length ? S.trips.map((t, n) => `<div class="trip" data-n="${n}">
+     <div class="t">${t.countries.map(c => c.flag).join(" ")} ${esc(t.title)}</div>
+     <div class="m">${range(t.start, t.end)} · ${plural(t.days, "day")} · ${plural(t.drinks, "drink")}</div>
+     ${t.cities.length > 1 ? `<div class="m">${t.cities.slice(0, 5).map(esc).join(", ")}</div>` : ""}
+   </div>`).join("") : `<div class="trip muted">No trips detected.</div>`);
+
+const M = setupMap(PTS, { label: "▶ Replay the year" });
+bindReplayList(M, S.trips);
+$("countries").innerHTML = S.countries.map(c => `<span class="chip">${c.flag} ${esc(c.name)} <b>${c.n}</b>${c.new ? '<span class="new">NEW</span>' : ""}</span>`).join("");
+
+hbars($("cities"), S.cities.slice(0, 10).map(c => [c.name, c.n, `<span class="muted small" style="justify-self:center">${(S.countries.find(k => k.name === c.country) || {}).flag || ""}</span>`]));
+hbars($("mix"), S.glasses.slice(0, 10).map(([g, n]) => [dname(g), n, `<img src="${icon(g)}" alt="">`, (100*n/S.total < 1 ? "<1" : Math.round(100*n/S.total)) + "%"]));
+
+/* ── charts ──────────────────────────────────────────────── */
+
+function drawCharts() {
+  barChart($("months"), MONTHS, S.months, (i, v) => `<b>${MONTHS[i]}</b> · ${plural(v, "drink")}`, { label: "Drinks per month" });
+  barChart($("weekdays"), WD, S.weekdays, (i, v) => `<b>${WD[i]}</b> · ${plural(v, "drink")} (${Math.round(100*v/S.total)} %)`, { label: "Drinks per weekday" });
+  const hl = S.hours.map((_, i) => String((i + DATA.dayStart) % 24).padStart(2, "0"));
+  barChart($("hours"), hl, S.hours, (i, v) => `<b>${hl[i]}:00–${String((+hl[i] + 1) % 24).padStart(2,"0")}:00</b> · ${plural(v, "drink")}`, { label: "Drinks per hour", every: 2, h: 180 });
+}
+
+function calendar() {
+  const el = $("calendar");
+  const cell = 14, gap = 3, L0 = 30, T = 18;
+  const jan1 = new Date(Date.UTC(S.year, 0, 1));
+  const offset = (jan1.getUTCDay() + 6) % 7;     // Monday-first
+  const nDays = (Date.UTC(S.year + 1, 0, 1) - jan1) / 864e5;
+  const weeks = Math.ceil((nDays + offset) / 7);
+  const W = L0 + weeks * (cell + gap), H = T + 7 * (cell + gap);
+  const svg = svgEl("svg", { width: W, height: H, role: "img", "aria-label": "Calendar of drinks per day" });
+  const max = Math.max(...Object.values(S.calendar));
+  const steps = ["var(--seq-1)", "var(--seq-2)", "var(--seq-3)", "var(--seq-4)", "var(--seq-5)"];
+  const bucket = v => Math.min(4, Math.floor((v - 1) / Math.max(1, max) * 5));
+  [0, 2, 4, 6].forEach(r => { const t = svgEl("text", { x: L0 - 6, y: T + r * (cell + gap) + cell - 3, "text-anchor": "end" }, svg); t.textContent = WD[r]; });
+  for (let d = 0; d < nDays; d++) {
+    const dt = new Date(jan1.getTime() + d * 864e5);
+    const k = dt.toISOString().slice(0, 10);
+    const pos = d + offset, wk = Math.floor(pos / 7), wd = pos % 7;
+    const x = L0 + wk * (cell + gap), y = T + wd * (cell + gap);
+    if (dt.getUTCDate() === 1) { const t = svgEl("text", { x, y: T - 6 }, svg); t.textContent = MONTHS[dt.getUTCMonth()]; }
+    const v = S.calendar[k] || 0;
+    const r = svgEl("rect", { x, y, width: cell, height: cell, rx: 3,
+      fill: v ? steps[bucket(v)] : "var(--empty)" }, svg);
+    bindTip(r, `<b>${fmtDay(k)}</b> · ${v ? plural(v, "drink") : "no drinks"}`);
+  }
+  el.innerHTML = ""; el.appendChild(svg);
+  const lo = n => Math.ceil(n * max / 5) + 1, hi = n => Math.ceil((n + 1) * max / 5);
+  $("cal-legend").innerHTML = `<span>None</span><span class="sw" style="background:var(--empty)"></span>` +
+    steps.map((s, i) => `<span class="sw" style="background:${s}" title="${lo(i) > hi(i) ? hi(i) : lo(i) + "–" + hi(i)}"></span>`).join("") + `<span>${max} drinks</span>`;
+}
+
+function tables() {
+  const t = (title, labels, vals) => `<table><tr><th>${title}</th>${labels.map(l => `<th>${l}</th>`).join("")}</tr>
+    <tr><td>Drinks</td>${vals.map(v => `<td>${v}</td>`).join("")}</tr></table>`;
+  $("tables").innerHTML = t("Month", MONTHS, S.months) + t("Weekday", WD, S.weekdays) +
+    t("Hour", S.hours.map((_, i) => String((i + DATA.dayStart) % 24).padStart(2, "0")), S.hours);
+}
+
+calendar(); drawCharts(); tables();
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(drawCharts, 150); });
+
+$("footer").innerHTML = `A drinking day runs from ${String(DATA.dayStart).padStart(2,"0")}:00 to ${String(DATA.dayStart-1).padStart(2,"0")}:59 the next morning. ` +
+  `Trips are runs of check-ins more than ${DATA.awayKm} km from every home base (${esc(homes)}). Distances are straight lines between consecutive check-ins.`;
+</script>
+</body>
+</html>

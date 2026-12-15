@@ -1,0 +1,8 @@
+# flashback.py / place_overview.py
+cartopy>=0.22      # Natural Earth country borders and populated places
+shapely>=2.0       # point-in-country lookup
+Pillow>=9.0        # only needed when drink icons are present in export/
+
+# analysis.py (older matplotlib animation) additionally needs
+# pandas
+# matplotlib
